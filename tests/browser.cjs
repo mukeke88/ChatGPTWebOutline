@@ -1,0 +1,114 @@
+// Optional integration check: npm install --no-save playwright, then node tests/browser.cjs.
+const { chromium } = require('playwright');
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+
+(async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.setContent(`<style>body{font:16px sans-serif;margin:60px 380px 60px 200px;background:#fafbf9}h2{margin-top:40px}p{line-height:2}</style>
+      <main><div data-message-author-role="user"><h1>用户问题，不应进入大纲</h1></div>
+      <article data-message-author-role="assistant"><h1>构建更清晰的阅读体验</h1><p>通过章节建立整体感，再深入每个细节。</p><h2>1. 整体结构</h2><p>阅读大纲让长篇内容更容易理解。</p><h3>从标题开始</h3><p>用层级组织信息。</p><h2>2. 阅读与定位</h2><p>点击章节可以直接跳转。</p><pre><code>## 代码里的标题</code></pre></article></main>`);
+    await page.evaluate(() => {
+      window.chrome = { storage: { local: {
+        get: async () => ({ readingOutline: { open: true, pinned: false } }),
+        set: async (value) => { window.savedOutline = value; }
+      } } };
+    });
+    for (const file of ['outline.js', 'extract.js', 'content.js']) await page.addScriptTag({ content: fs.readFileSync(path.join(__dirname, '../extension', file), 'utf8') });
+    const host = page.locator('#chatgpt-reading-outline');
+    const links = host.locator('.link');
+    await links.first().waitFor();
+    assert.equal(await links.count(), 4);
+    await host.locator('.toggle').nth(1).click();
+    assert.equal(await links.count(), 3);
+    await page.evaluate(() => {
+      const section = document.createElement('h2');
+      section.textContent = '3. 实时更新';
+      document.querySelector('article').append(section);
+    });
+    await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('.count').textContent === '5 个章节');
+    assert.equal(await links.count(), 4, 'streaming update preserves collapsed child');
+    await host.locator('.expand').click();
+    assert.equal(await links.count(), 5);
+    await host.locator('.collapse').click();
+    assert.equal(await links.count(), 1);
+    await host.locator('.expand').click();
+    await host.locator('.pin').click();
+    await page.locator('h1').last().click();
+    assert.equal(await host.locator('.panel').isVisible(), true);
+    await host.locator('.pin').click();
+    await page.locator('h1').last().click();
+    assert.equal(await host.locator('.panel').isVisible(), false);
+    await host.locator('.launcher').click();
+    await links.last().click();
+    await host.locator('.close').click();
+    assert.equal(await page.evaluate(() => savedOutline.readingOutline.open), false);
+    await host.locator('.launcher').click();
+    await page.evaluate(() => {
+      const answer = document.createElement('article');
+      answer.dataset.messageAuthorRole = 'assistant';
+      answer.innerHTML = '<h2>另一条回答</h2><h4>跳级的子标题</h4>';
+      document.querySelector('main').append(answer);
+    });
+    await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('select').options.length === 3);
+    const options = await host.locator('select option').evaluateAll(nodes => nodes.map(node => node.value));
+    await host.locator('select').selectOption(options[2]);
+    assert.equal(await links.count(), 2);
+    await page.evaluate(() => { document.querySelectorAll('article')[1].innerHTML = '<p>没有标题的回答</p>'; });
+    await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('.count').textContent === '1 个段落');
+    assert.match(await links.first().textContent(), /没有标题的回答/);
+    await host.locator('select').selectOption(options[1]);
+    assert.equal(await links.count(), 5);
+    await host.locator('.pin').click();
+    await page.screenshot({ path: path.join(__dirname, '../preview.png') });
+    // Regression cases for real-world wrappers and answers without semantic headings.
+    const cases = [
+      { html: '<div data-turn-key="shared"><div data-chatgpt-search-unit-key="turn:user"><button data-user-message-bubble><h2>不要提取的问题</h2></button></div><div data-chatgpt-search-unit-key="turn:assistant"><div data-markdown-text-style="assistant-message"><h2>新版正文标题</h2><h3>新版子标题</h3></div></div></div>', texts: ['新版正文标题', '新版子标题'], mode: '实时更新' },
+      { html: '<ol data-conversation-transcript><li data-message-role="user"><h2>另一个问题</h2></li><li data-message-role="assistant"><h2>新版列表容器</h2></li></ol>', texts: ['新版列表容器'], mode: '实时更新' },
+      { html: '<div data-turn-key="shared"><div data-user-message-bubble><div class="abcMarkdownRoot123"><h2>用户正文</h2></div></div><div class="abcMarkdownRoot456"><h2>新版样式容器</h2></div></div>', texts: ['新版样式容器'], mode: '实时更新' },
+      { html: '<div data-markdown-text-style="assistant-message"><h2>独立回答正文</h2></div>', texts: ['独立回答正文'], mode: '实时更新' },
+      { html: '<article data-message-author-role="assistant" style="display:contents"><div class="markdown"><h2>透明容器中的标题</h2><h3>子标题</h3></div></article>', texts: ['透明容器中的标题', '子标题'], mode: '实时更新' },
+      { html: '<article data-turn="assistant"><div class="markdown"><h2>另一种回答容器</h2></div></article>', texts: ['另一种回答容器'], mode: '实时更新' },
+      { html: '<article><div class="markdown"><p><strong>第一部分</strong></p><p>内容正文</p><p><b>第二部分</b></p></div></article>', texts: ['第一部分', '第二部分'], mode: '实时更新' },
+      { html: '<article data-message-author-role="assistant"><p>没有标题，也要能阅读定位。</p><ul><li>列表第一项<p>嵌套段落不能重复</p></li><li>列表第二项</li></ul></article>', texts: ['1. 没有标题，也要能阅读定位。', '2. 列表第一项嵌套段落不能重复', '3. 列表第二项'], mode: '段落导航' },
+      { html: '<article data-message-author-role="user"><div class="markdown"><h2>用户标题</h2></div></article><article data-message-author-role="assistant"><div role="heading" aria-level="2">无障碍标题</div><h2 hidden>隐藏标题</h2><pre><h2>代码标题</h2></pre></article>', texts: ['无障碍标题'], mode: '实时更新' },
+      { html: '<article data-message-author-role="assistant" style="display:none"><h2>旧分支</h2></article><article data-message-author-role="assistant"><h2>可见分支</h2></article>', texts: ['可见分支'], mode: '实时更新' }
+    ];
+    for (const fixture of cases) {
+      await page.evaluate(html => { document.querySelector('main').innerHTML = html; }, fixture.html);
+      await page.waitForFunction(expected => {
+        const root = document.querySelector('#chatgpt-reading-outline').shadowRoot;
+        return JSON.stringify([...root.querySelectorAll('.link')].map(node => node.textContent)) === JSON.stringify(expected);
+      }, fixture.texts);
+      assert.match(await host.locator('.status').textContent(), new RegExp(fixture.mode));
+      assert.equal(await host.locator('select option').count(), 2, 'one answer without nested duplicates');
+    }
+    await page.evaluate(() => { document.querySelector('main').innerHTML = '<article data-message-author-role="assistant"><pre><code>代码不应变成段落导航</code></pre><button>复制</button></article>'; });
+    await host.locator('.empty').waitFor();
+    assert.equal(await links.count(), 0);
+    assert.match(await host.locator('.status').textContent(), /已识别 1 条回答/);
+    await page.evaluate(() => { document.querySelector('main').innerHTML = ''; });
+    await host.locator('.empty').waitFor();
+    await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('.status').textContent.includes('未找到回答'));
+    assert.match(await host.locator('.status').textContent(), /未找到回答/);
+    await host.locator('.diagnostic').click();
+    const report = JSON.parse(await host.locator('textarea').inputValue());
+    assert.equal(report.version, '1.0.2');
+    assert.equal(report.answers, 0);
+    assert.ok(report.selectors['[data-chatgpt-search-unit-key$=":assistant"]']);
+    assert.ok(!JSON.stringify(report).includes('新版正文标题'));
+    // New app shell need not have a main element or the old markdown class at all.
+    await page.evaluate(() => {
+      document.querySelector('main').outerHTML = '<div data-turn-key="new-shell"><div data-chatgpt-search-unit-key="new:user"><button data-user-message-bubble>问题</button></div><span data-conversation-role="assistant"></span><div data-chatgpt-search-unit-key="new:assistant"><div data-markdown-text-style="assistant-message"><h2>没有 main 也能识别</h2></div></div></div>';
+    });
+    await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('.link')?.textContent === '没有 main 也能识别');
+    assert.equal(await host.locator('select option').count(), 2);
+    assert.deepEqual(errors, []);
+    console.log('Browser checks passed: interactions, legacy and new-shell containers, shared user/assistant turns, no-main layout, semantic markers, diagnostics, streaming and user/code exclusion.');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

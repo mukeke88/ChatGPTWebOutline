@@ -1,0 +1,6 @@
+{
+  "name": "chatgpt-reading-outline",
+  "version": "1.0.2",
+  "private": true,
+  "scripts": { "test": "node tests/outline.test.cjs", "check": "node --check extension/content.js && node --check extension/outline.js && node --check extension/extract.js" }
+}

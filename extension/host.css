@@ -1,0 +1,10 @@
+#chatgpt-reading-outline {
+  all: initial !important;
+  position: fixed !important;
+  top: 0 !important;
+  right: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  z-index: 2147483646 !important;
+  color-scheme: light dark !important;
+}
