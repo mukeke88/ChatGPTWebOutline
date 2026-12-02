@@ -22,6 +22,9 @@
     h2 { font-size: 14px; margin: 0; flex: 1; font-weight: 650; }
     .icon { border: 0; background: transparent; border-radius: 6px; padding: 5px 7px; min-width: 30px; }
     .icon:hover,.tool:hover { background: #f0f3f2; }
+    .pin[aria-pressed="true"] { color: #14755f; background: #e9f5f0; }
+    .pin svg { width: 15px; height: 15px; vertical-align: middle; transform: rotate(35deg); }
+    .pin[aria-pressed="true"] svg { transform: rotate(0deg); }
     .selector { padding: 0 16px 12px; }
     select { width: 100%; background: #f6f8f7; color: inherit; border: 1px solid #e7ebe9; border-radius: 8px; padding: 8px; }
     @supports (appearance: base-select) {
@@ -60,7 +63,7 @@
       select { background: #292f2c; border-color: #3b433f; } .toolbar,footer { border-color: #343c37; }
       select::picker(select),.prompt-tooltip { background: #212624; color: #e0e5e2; border-color: #3b433f; }
       option:hover,option:focus-visible { background: #233e33; }
-      .brand,.row.active { background: #233e33; color: #82d4b1; }
+      .brand,.row.active,.pin[aria-pressed="true"] { background: #233e33; color: #82d4b1; }
       .icon:hover,.tool:hover,.row:has(.link:hover) { background: #303933; } ul ul { border-color: #3b433f; }
     }
     @media (max-width: 600px) { .panel { top: 68px; right: 10px; max-height: calc(100dvh - 90px); } .launcher { right: 10px; } }
@@ -72,7 +75,11 @@
   ui.innerHTML = `
     <button class="launcher" title="展开阅读面板" aria-label="展开阅读面板" aria-expanded="false" aria-controls="outline-panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16M8 12h12M8 19h12M4 12h1M4 19h1"/></svg></button>
     <section class="panel" id="outline-panel" aria-label="阅读面板" hidden>
-      <header><span class="brand" aria-hidden="true">☷</span><h2>阅读</h2><button class="icon close" title="收起阅读面板" aria-label="收起阅读面板">×</button></header>
+      <header>
+        <span class="brand" aria-hidden="true">☷</span><h2>阅读</h2>
+        <button class="icon pin" title="固定显示" aria-label="固定显示" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8l-1 7 4 4v2H5v-2l4-4-1-7ZM12 16v6"/></svg></button>
+        <button class="icon close" title="收起阅读面板" aria-label="收起阅读面板">×</button>
+      </header>
       <div class="selector">
         <select aria-label="按提问选择回答">
           <button type="button"><selectedcontent></selectedcontent><span class="auto-current"></span></button>
@@ -91,6 +98,7 @@
   const $ = (selector) => shadow.querySelector(selector);
   const panel = $(".panel");
   const launcher = $(".launcher");
+  const pin = $(".pin");
   const select = $("select");
   const nativePromptTips = !CSS.supports("appearance", "base-select");
   const autoOption = select.options[0];
@@ -110,7 +118,7 @@
       $("textarea").select();
     }
   });
-  const preferences = { open: true };
+  const preferences = { open: true, pinned: false };
   let answers = [];
   let current = null;
   let headings = [];
@@ -135,6 +143,8 @@
     panel.hidden = !preferences.open;
     launcher.hidden = preferences.open;
     launcher.setAttribute("aria-expanded", String(preferences.open));
+    pin.setAttribute("aria-pressed", String(preferences.pinned));
+    pin.title = preferences.pinned ? "取消固定" : "固定显示";
     if (!preferences.open) hidePromptTooltip();
   }
   function setOpen(open, { restoreFocus = true } = {}) {
@@ -146,8 +156,13 @@
   }
   launcher.addEventListener("click", () => setOpen(true));
   $(".close").addEventListener("click", () => setOpen(false));
+  pin.addEventListener("click", () => {
+    preferences.pinned = !preferences.pinned;
+    updateVisibility();
+    save();
+  });
   window.addEventListener("click", (event) => {
-    if (preferences.open && !event.composedPath().includes(panel)) {
+    if (preferences.open && !preferences.pinned && !event.composedPath().includes(panel)) {
       setOpen(false, { restoreFocus: false });
     }
   }, { capture: true });
@@ -377,7 +392,10 @@
   async function init() {
     try {
       const stored = (await chrome.storage.local.get("readingOutline")).readingOutline;
-      if (stored) preferences.open = stored.open !== false;
+      if (stored) {
+        preferences.open = stored.open !== false;
+        preferences.pinned = stored.pinned === true;
+      }
     } catch { /* Defaults work when storage is unavailable. */ }
     updateVisibility();
     refresh();
