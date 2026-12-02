@@ -36,21 +36,20 @@
     // Prefer the outer message, otherwise a nested markdown block duplicates a reply.
     return candidates.filter(element => !candidates.some(parent => parent !== element && parent.contains(element)));
   }
-  function findPromptPreviews(answers) {
+  function findPromptTexts(answers) {
     const prompts = [...document.querySelectorAll(userMessageSelector)].filter(element =>
       !element.parentElement?.closest(userMessageSelector) && !element.closest(hiddenSelector) && visible(element));
     let nextPrompt = 0;
-    let preview = "";
+    let text = "";
     return answers.map(answer => {
       while (nextPrompt < prompts.length &&
         (answer.compareDocumentPosition(prompts[nextPrompt]) & Node.DOCUMENT_POSITION_PRECEDING)) {
         const prompt = prompts[nextPrompt++];
         const message = prompt.querySelector('[data-user-message-bubble],[data-markdown-text-style="user-message"]') ??
           prompt.querySelector(userMessageSelector) ?? prompt;
-        const text = [...normalizeText(message.innerText ?? message.textContent)];
-        preview = text.length > 48 ? `${text.slice(0, 48).join("")}…` : text.join("");
+        text = (message.innerText ?? message.textContent).trim();
       }
-      return preview;
+      return text;
     });
   }
   function extract(answer, idFor) {
@@ -111,5 +110,5 @@
       structure: Object.fromEntries(['[data-turn-key]', '[data-chatgpt-search-unit-key]', '[data-markdown-text-style]', '[data-conversation-transcript]', 'h1,h2,h3,h4,h5,h6', 'iframe'].map(selector => [selector, document.querySelectorAll(selector).length]))
     };
   }
-  globalThis.ChatGPTOutlineExtractor = { findAnswers, findPromptPreviews, extract, bounds, diagnostics };
+  globalThis.ChatGPTOutlineExtractor = { findAnswers, findPromptTexts, extract, bounds, diagnostics };
 })();

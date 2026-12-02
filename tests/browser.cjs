@@ -128,7 +128,8 @@ const assert = require('node:assert/strict');
     assert.equal(await host.locator('select option').count(), 2);
     await page.evaluate(() => {
       const firstPrompt = document.querySelector('[data-user-message-bubble]');
-      firstPrompt.textContent = '问'.repeat(49);
+      firstPrompt.style.whiteSpace = 'pre-wrap';
+      firstPrompt.textContent = `${'问'.repeat(49)}\n请补充第二行的条件。`;
       firstPrompt.closest('[data-turn-key]').insertAdjacentHTML('afterend',
         '<div data-message-author-role="user" hidden>隐藏的提问</div><article data-turn="assistant"><h2>同一问题的另一条回答</h2></article>');
     });
@@ -136,6 +137,29 @@ const assert = require('node:assert/strict');
     assert.deepEqual(await host.locator('select option').allTextContents(), [
       '跟随阅读位置', `1. ${'问'.repeat(48)}…`, `2. ${'问'.repeat(48)}…`
     ]);
+    const selector = host.locator('select');
+    const tooltip = host.locator('.prompt-tooltip');
+    await selector.click();
+    await selector.locator('option').nth(1).hover();
+    await tooltip.waitFor({ state: 'visible' });
+    assert.equal(await tooltip.textContent(), `${'问'.repeat(49)}\n请补充第二行的条件。`);
+    await selector.locator('option').first().hover();
+    await tooltip.waitFor({ state: 'hidden' });
+    await selector.locator('option').nth(2).hover();
+    await tooltip.waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    await tooltip.waitFor({ state: 'hidden' });
+    assert.equal(await host.locator('.panel').isVisible(), true);
+    await selector.click();
+    await selector.locator('option').nth(2).click();
+    assert.equal(await selector.evaluate(select => select.selectedIndex), 2);
+    assert.equal(await links.first().textContent(), '同一问题的另一条回答');
+    await selector.click();
+    await selector.locator('option').nth(2).hover();
+    await tooltip.waitFor({ state: 'visible' });
+    await page.mouse.click(20, 20);
+    await tooltip.waitFor({ state: 'hidden' });
+    assert.equal(await host.locator('.panel').isVisible(), false);
     assert.deepEqual(errors, []);
     console.log('Browser checks passed: interactions, legacy and new-shell containers, shared user/assistant turns, no-main layout, semantic markers, diagnostics, streaming and user/code exclusion.');
   } finally { await browser.close(); }

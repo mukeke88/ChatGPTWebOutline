@@ -1,8 +1,8 @@
 (() => {
   "use strict";
   if (document.getElementById("chatgpt-reading-outline")) return;
-  const { buildTree } = globalThis.ChatGPTOutline;
-  const { findAnswers, findPromptPreviews, extract, bounds, diagnostics } = globalThis.ChatGPTOutlineExtractor;
+  const { buildTree, normalizeText } = globalThis.ChatGPTOutline;
+  const { findAnswers, findPromptTexts, extract, bounds, diagnostics } = globalThis.ChatGPTOutlineExtractor;
   const host = document.createElement("div");
   host.id = "chatgpt-reading-outline";
   const shadow = host.attachShadow({ mode: "open" });
@@ -24,6 +24,15 @@
     .icon:hover,.tool:hover { background: #f0f3f2; }
     .selector { padding: 0 16px 12px; }
     select { width: 100%; background: #f6f8f7; color: inherit; border: 1px solid #e7ebe9; border-radius: 8px; padding: 8px; }
+    @supports (appearance: base-select) {
+      select,select::picker(select) { appearance: base-select; }
+      select::picker(select) { width: anchor-size(width); max-height: min(40dvh, 280px); margin-top: 4px; background: #fff; color: inherit; border: 1px solid #dce1e0; border-radius: 8px; box-shadow: 0 8px 24px #00000020; }
+      option { padding: 6px 8px; overflow-wrap: anywhere; }
+      option:hover,option:focus-visible { background: #eaf5f0; }
+      select:not(:open) + .prompt-tooltip { display: none; }
+    }
+    .prompt-tooltip { position: fixed; inset: 0 auto auto 0; margin: 0; width: min(320px, calc(100vw - 16px)); padding: 8px 10px; pointer-events: none; background: #fff; color: #262a30; border: 1px solid #dce1e0; border-radius: 7px; box-shadow: 0 4px 18px #00000020; }
+    .prompt-tooltip span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 10; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; font: 11px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif; }
     .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 8px 13px; border-top: 1px solid #edf0ef; border-bottom: 1px solid #edf0ef; }
     .count { color: #7b8381; font-size: 11px; padding-left: 3px; }
     .tool { border: 0; background: transparent; border-radius: 5px; padding: 3px 5px; font-size: 11px; }
@@ -46,6 +55,8 @@
     @media (prefers-color-scheme: dark) {
       :host { color: #e0e5e2; } .panel,.launcher { background: #212624; border-color: #3b433f; }
       select { background: #292f2c; border-color: #3b433f; } .toolbar,footer { border-color: #343c37; }
+      select::picker(select),.prompt-tooltip { background: #212624; color: #e0e5e2; border-color: #3b433f; }
+      option:hover,option:focus-visible { background: #233e33; }
       .brand,.row.active { background: #233e33; color: #82d4b1; }
       .icon:hover,.tool:hover,.row:has(.link:hover) { background: #303933; } ul ul { border-color: #3b433f; }
     }
@@ -59,7 +70,10 @@
     <button class="launcher" title="展开阅读面板" aria-label="展开阅读面板" aria-expanded="false" aria-controls="outline-panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16M8 12h12M8 19h12M4 12h1M4 19h1"/></svg></button>
     <section class="panel" id="outline-panel" aria-label="阅读面板" hidden>
       <header><span class="brand" aria-hidden="true">☷</span><h2>阅读</h2><button class="icon close" title="收起阅读面板" aria-label="收起阅读面板">×</button></header>
-      <div class="selector"><select aria-label="按提问选择回答"><option value="auto">跟随阅读位置</option></select></div>
+      <div class="selector">
+        <select aria-label="按提问选择回答"><option value="auto">跟随阅读位置</option></select>
+        <div class="prompt-tooltip" popover="manual" aria-hidden="true"><span></span></div>
+      </div>
       <div class="toolbar"><span class="count"></span><span><button class="tool expand">全部展开</button><button class="tool collapse">全部折叠</button></span></div>
       <nav aria-label="回答章节"></nav>
       <footer><span class="dot"></span><span class="status">随对话实时更新</span><button class="tool diagnostic" title="查看识别诊断，不含对话正文" aria-expanded="false">诊断</button></footer>
@@ -72,6 +86,10 @@
   const panel = $(".panel");
   const launcher = $(".launcher");
   const select = $("select");
+  const promptTooltip = $(".prompt-tooltip");
+  const promptTooltipText = promptTooltip.firstElementChild;
+  const nativePromptTips = !CSS.supports("appearance", "base-select");
+  const promptTexts = new WeakMap();
   const nav = $("nav");
   $(".diagnostic").addEventListener("click", () => {
     const output = $(".diagnostic-output");
@@ -108,6 +126,7 @@
     panel.hidden = !preferences.open;
     launcher.hidden = preferences.open;
     launcher.setAttribute("aria-expanded", String(preferences.open));
+    if (!preferences.open) promptTooltip.hidePopover?.();
   }
   function setOpen(open, { restoreFocus = true } = {}) {
     preferences.open = open;
@@ -124,9 +143,35 @@
     }
   }, { capture: true });
   shadow.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") setOpen(false);
+    if (event.key === "Escape" && (nativePromptTips || !select.matches(":open"))) setOpen(false);
   });
-  select.addEventListener("change", () => refresh());
+  function showPromptTooltip(option) {
+    const text = promptTexts.get(option);
+    if (!text) { promptTooltip.hidePopover(); return; }
+    promptTooltipText.textContent = text;
+    promptTooltip.showPopover();
+    const row = option.getBoundingClientRect();
+    const { width, height } = promptTooltip.getBoundingClientRect();
+    const fitsLeft = row.left - width >= 16;
+    const left = fitsLeft ? row.left - width - 8 : Math.max(8, Math.min(row.left, innerWidth - width - 8));
+    const top = fitsLeft ? row.top : row.bottom + 8;
+    promptTooltip.style.left = `${left}px`;
+    promptTooltip.style.top = `${Math.max(8, Math.min(top, innerHeight - height - 8))}px`;
+  }
+  if (!nativePromptTips) {
+    select.addEventListener("pointerover", (event) => {
+      if (event.pointerType !== "touch" && event.target instanceof HTMLOptionElement) showPromptTooltip(event.target);
+    });
+    select.addEventListener("pointerout", () => promptTooltip.hidePopover());
+    select.addEventListener("focusin", (event) => {
+      if (event.target instanceof HTMLOptionElement && event.target.matches(":focus-visible")) showPromptTooltip(event.target);
+    });
+    select.addEventListener("focusout", () => promptTooltip.hidePopover());
+  }
+  select.addEventListener("change", () => {
+    promptTooltip.hidePopover?.();
+    refresh();
+  });
   $(".expand").addEventListener("click", () => { collapsed.clear(); render(); });
   $(".collapse").addEventListener("click", () => {
     for (const heading of headings) collapsed.add(heading.id);
@@ -162,10 +207,14 @@
       for (const answer of answers) select.add(new Option("", idFor(answer)));
       select.value = [...select.options].some((option) => option.value === selected) ? selected : "auto";
     }
-    findPromptPreviews(answers).forEach((preview, index) => {
+    findPromptTexts(answers).forEach((text, index) => {
       const option = select.options[index + 1];
+      const characters = [...normalizeText(text)];
+      const preview = characters.length > 48 ? `${characters.slice(0, 48).join("")}…` : characters.join("");
       const label = `${index + 1}. ${preview || "提问文本不可用"}`;
       if (option.textContent !== label) option.textContent = label;
+      promptTexts.set(option, text);
+      if (nativePromptTips && option.title !== text) option.title = text;
     });
     current = chooseAnswer();
     const extracted = extract(current, idFor);
