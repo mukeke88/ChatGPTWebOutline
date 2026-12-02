@@ -11,13 +11,17 @@ const assert = require('node:assert/strict');
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.setContent(`<style>body{font:16px sans-serif;margin:60px 380px 60px 200px;background:#fafbf9}h2{margin-top:40px}p{line-height:2}</style>
-      <main><div data-message-author-role="user"><h1>用户问题，不应进入大纲</h1></div>
+      <main><button id="outside">网页按钮</button><div data-message-author-role="user"><h1>用户问题，不应进入大纲</h1></div>
       <article data-message-author-role="assistant"><h1>构建更清晰的阅读体验</h1><p>通过章节建立整体感，再深入每个细节。</p><h2>1. 整体结构</h2><p>阅读大纲让长篇内容更容易理解。</p><h3>从标题开始</h3><p>用层级组织信息。</p><h2>2. 阅读与定位</h2><p>点击章节可以直接跳转。</p><pre><code>## 代码里的标题</code></pre></article></main>`);
     await page.evaluate(() => {
       window.chrome = { storage: { local: {
-        get: async () => ({ readingOutline: { open: true, pinned: false } }),
+        get: async () => ({ readingOutline: { open: true, pinned: true } }),
         set: async (value) => { window.savedOutline = value; }
       } } };
+      document.querySelector('#outside').addEventListener('click', event => {
+        event.stopPropagation();
+        event.currentTarget.dataset.clicked = 'true';
+      });
     });
     for (const file of ['outline.js', 'extract.js', 'content.js']) await page.addScriptTag({ content: fs.readFileSync(path.join(__dirname, '../extension', file), 'utf8') });
     const host = page.locator('#chatgpt-reading-outline');
@@ -38,13 +42,16 @@ const assert = require('node:assert/strict');
     await host.locator('.collapse').click();
     assert.equal(await links.count(), 1);
     await host.locator('.expand').click();
-    await host.locator('.pin').click();
-    await page.locator('h1').last().click();
-    assert.equal(await host.locator('.panel').isVisible(), true);
-    await host.locator('.pin').click();
-    await page.locator('h1').last().click();
+    assert.equal(await host.locator('.panel').isVisible(), true, 'panel controls keep it open');
+    const outside = page.locator('#outside');
+    await outside.click();
     assert.equal(await host.locator('.panel').isVisible(), false);
-    await host.locator('.launcher').click();
+    assert.equal(await outside.getAttribute('data-clicked'), 'true');
+    assert.equal(await outside.evaluate(button => document.activeElement === button), true);
+    assert.deepEqual(await page.evaluate(() => savedOutline.readingOutline), { open: false });
+    const launcher = host.getByRole('button', { name: '展开阅读面板' });
+    assert.equal(await launcher.textContent(), '');
+    await launcher.click();
     await links.last().click();
     await host.locator('.close').click();
     assert.equal(await page.evaluate(() => savedOutline.readingOutline.open), false);
@@ -64,7 +71,6 @@ const assert = require('node:assert/strict');
     assert.match(await links.first().textContent(), /没有标题的回答/);
     await host.locator('select').selectOption(options[1]);
     assert.equal(await links.count(), 5);
-    await host.locator('.pin').click();
     await page.screenshot({ path: path.join(__dirname, '../preview.png') });
     // Regression cases for real-world wrappers and answers without semantic headings.
     const cases = [

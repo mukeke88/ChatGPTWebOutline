@@ -14,7 +14,7 @@
     button { cursor: pointer; color: inherit; }
     button:focus-visible,select:focus-visible { outline: 2px solid #16816c; outline-offset: 2px; }
     [hidden] { display: none !important; }
-    .launcher { position: fixed; right: 18px; top: 38%; display: flex; align-items: center; gap: 7px; border: 1px solid #dce1e0; border-radius: 13px; background: #fff; padding: 11px 13px; box-shadow: 0 4px 18px #00000012; }
+    .launcher { position: fixed; right: 18px; top: 38%; display: flex; align-items: center; border: 1px solid #dce1e0; border-radius: 13px; background: #fff; padding: 11px 13px; box-shadow: 0 4px 18px #00000012; }
     .launcher svg { width: 19px; height: 19px; }
     .panel { position: fixed; right: 18px; top: 88px; width: 310px; max-width: calc(100vw - 28px); max-height: calc(100dvh - 112px); display: flex; flex-direction: column; background: #fff; border: 1px solid #dce1e0; border-radius: 16px; box-shadow: 0 12px 50px #00000018; overflow: hidden; }
     header { display: flex; align-items: center; padding: 17px 16px 10px; gap: 8px; }
@@ -22,9 +22,6 @@
     h2 { font-size: 14px; margin: 0; flex: 1; font-weight: 650; }
     .icon { border: 0; background: transparent; border-radius: 6px; padding: 5px 7px; min-width: 30px; }
     .icon:hover,.tool:hover { background: #f0f3f2; }
-    .icon[aria-pressed="true"] { color: #14755f; background: #e9f5f0; }
-    .pin svg { width: 15px; height: 15px; vertical-align: middle; transform: rotate(35deg); }
-    .pin[aria-pressed="true"] svg { transform: rotate(0deg); }
     .selector { padding: 0 16px 12px; }
     select { width: 100%; background: #f6f8f7; color: inherit; border: 1px solid #e7ebe9; border-radius: 8px; padding: 8px; }
     .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 8px 13px; border-top: 1px solid #edf0ef; border-bottom: 1px solid #edf0ef; }
@@ -49,7 +46,7 @@
     @media (prefers-color-scheme: dark) {
       :host { color: #e0e5e2; } .panel,.launcher { background: #212624; border-color: #3b433f; }
       select { background: #292f2c; border-color: #3b433f; } .toolbar,footer { border-color: #343c37; }
-      .brand,.icon[aria-pressed="true"],.row.active { background: #233e33; color: #82d4b1; }
+      .brand,.row.active { background: #233e33; color: #82d4b1; }
       .icon:hover,.tool:hover,.row:has(.link:hover) { background: #303933; } ul ul { border-color: #3b433f; }
     }
     @media (max-width: 600px) { .panel { top: 68px; right: 10px; max-height: calc(100dvh - 90px); } .launcher { right: 10px; } }
@@ -59,9 +56,9 @@
   // Only static, extension-owned markup is parsed. Conversation text uses textContent.
   const ui = document.createElement("div");
   ui.innerHTML = `
-    <button class="launcher" title="显示阅读大纲" aria-expanded="false" aria-controls="outline-panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16M8 12h12M8 19h12M4 12h1M4 19h1"/></svg>大纲</button>
-    <section class="panel" id="outline-panel" aria-label="ChatGPT 阅读大纲" hidden>
-      <header><span class="brand" aria-hidden="true">☷</span><h2>阅读大纲</h2><button class="icon pin" title="固定显示" aria-label="固定显示" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8l-1 7 4 4v2H5v-2l4-4-1-7ZM12 16v6"/></svg></button><button class="icon close" title="隐藏大纲" aria-label="隐藏大纲">×</button></header>
+    <button class="launcher" title="展开阅读面板" aria-label="展开阅读面板" aria-expanded="false" aria-controls="outline-panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16M8 12h12M8 19h12M4 12h1M4 19h1"/></svg></button>
+    <section class="panel" id="outline-panel" aria-label="阅读面板" hidden>
+      <header><span class="brand" aria-hidden="true">☷</span><h2>阅读</h2><button class="icon close" title="收起阅读面板" aria-label="收起阅读面板">×</button></header>
       <div class="selector"><select aria-label="选择回答"><option value="auto">跟随阅读位置</option></select></div>
       <div class="toolbar"><span class="count"></span><span><button class="tool expand">全部展开</button><button class="tool collapse">全部折叠</button></span></div>
       <nav aria-label="回答章节"></nav>
@@ -88,7 +85,7 @@
       $("textarea").select();
     }
   });
-  let preferences = { open: true, pinned: false };
+  const preferences = { open: true };
   let answers = [];
   let current = null;
   let headings = [];
@@ -111,30 +108,21 @@
     panel.hidden = !preferences.open;
     launcher.hidden = preferences.open;
     launcher.setAttribute("aria-expanded", String(preferences.open));
-    $(".pin").setAttribute("aria-pressed", String(preferences.pinned));
-    $(".pin").title = preferences.pinned ? "取消固定（点击外部自动收起）" : "固定显示";
   }
-  function setOpen(open) {
+  function setOpen(open, { restoreFocus = true } = {}) {
     preferences.open = open;
     updateVisibility();
     save();
     if (open) { refresh(); $(".close").focus(); }
-    else launcher.focus({ preventScroll: true });
+    else if (restoreFocus) launcher.focus({ preventScroll: true });
   }
   launcher.addEventListener("click", () => setOpen(true));
   $(".close").addEventListener("click", () => setOpen(false));
-  $(".pin").addEventListener("click", () => {
-    preferences.pinned = !preferences.pinned;
-    updateVisibility();
-    save();
-  });
-  document.addEventListener("pointerdown", (event) => {
-    if (preferences.open && !preferences.pinned && !event.composedPath().includes(host)) {
-      preferences.open = false;
-      updateVisibility();
-      save();
+  window.addEventListener("click", (event) => {
+    if (preferences.open && !event.composedPath().includes(panel)) {
+      setOpen(false, { restoreFocus: false });
     }
-  });
+  }, { capture: true });
   shadow.addEventListener("keydown", (event) => {
     if (event.key === "Escape") setOpen(false);
   });
@@ -290,7 +278,7 @@
   async function init() {
     try {
       const stored = (await chrome.storage.local.get("readingOutline")).readingOutline;
-      if (stored) preferences = { open: stored.open !== false, pinned: stored.pinned === true };
+      if (stored) preferences.open = stored.open !== false;
     } catch { /* Defaults work when storage is unavailable. */ }
     updateVisibility();
     refresh();
