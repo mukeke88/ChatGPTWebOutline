@@ -1,6 +1,8 @@
 (() => {
   const { normalizeText } = globalThis.ChatGPTOutline;
-  const excluded = 'pre,code,button,nav,[hidden],[aria-hidden="true"],[contenteditable="true"],[data-message-author-role="user"],[data-turn="user"],[data-message-role="user"],[data-conversation-role="user"],[data-user-message-bubble],[data-chatgpt-search-unit-key$=":user"]';
+  const userMessageSelector = '[data-message-author-role="user"],[data-turn="user"],[data-message-role="user"],[data-conversation-role="user"],[data-user-message-bubble],[data-chatgpt-search-unit-key$=":user"]';
+  const hiddenSelector = '[hidden],[aria-hidden="true"]';
+  const excluded = `pre,code,button,nav,[contenteditable="true"],${hiddenSelector},${userMessageSelector}`;
   const answerSelectors = [
     '[data-message-author-role="assistant"]',
     '[data-turn="assistant"]',
@@ -15,14 +17,16 @@
     '[data-turn-key] .markdown',
     '[data-turn-key] [class*="MarkdownRoot"]'
   ];
-  function readable(element) {
-    if (element.closest(excluded)) return false;
+  function visible(element) {
     for (let node = element; node && node !== document.body; node = node.parentElement) {
       const style = getComputedStyle(node);
       if (style.display === "none" || style.visibility === "hidden") return false;
     }
     // A display:contents message wrapper has no own client rect, but its text is visible.
     return true;
+  }
+  function readable(element) {
+    return !element.closest(excluded) && visible(element);
   }
   function findAnswers() {
     const candidates = [...document.querySelectorAll(answerSelectors.join(','))].filter(readable)
@@ -31,6 +35,23 @@
       .filter(element => !element.querySelector('[data-user-message-bubble],[data-chatgpt-search-unit-key$=":user"],[data-message-role="user"]'));
     // Prefer the outer message, otherwise a nested markdown block duplicates a reply.
     return candidates.filter(element => !candidates.some(parent => parent !== element && parent.contains(element)));
+  }
+  function findPromptPreviews(answers) {
+    const prompts = [...document.querySelectorAll(userMessageSelector)].filter(element =>
+      !element.parentElement?.closest(userMessageSelector) && !element.closest(hiddenSelector) && visible(element));
+    let nextPrompt = 0;
+    let preview = "";
+    return answers.map(answer => {
+      while (nextPrompt < prompts.length &&
+        (answer.compareDocumentPosition(prompts[nextPrompt]) & Node.DOCUMENT_POSITION_PRECEDING)) {
+        const prompt = prompts[nextPrompt++];
+        const message = prompt.querySelector('[data-user-message-bubble],[data-markdown-text-style="user-message"]') ??
+          prompt.querySelector(userMessageSelector) ?? prompt;
+        const text = [...normalizeText(message.innerText ?? message.textContent)];
+        preview = text.length > 48 ? `${text.slice(0, 48).join("")}…` : text.join("");
+      }
+      return preview;
+    });
   }
   function extract(answer, idFor) {
     if (!answer) return { headings: [], mode: "empty" };
@@ -90,5 +111,5 @@
       structure: Object.fromEntries(['[data-turn-key]', '[data-chatgpt-search-unit-key]', '[data-markdown-text-style]', '[data-conversation-transcript]', 'h1,h2,h3,h4,h5,h6', 'iframe'].map(selector => [selector, document.querySelectorAll(selector).length]))
     };
   }
-  globalThis.ChatGPTOutlineExtractor = { findAnswers, extract, bounds, diagnostics };
+  globalThis.ChatGPTOutlineExtractor = { findAnswers, findPromptPreviews, extract, bounds, diagnostics };
 })();

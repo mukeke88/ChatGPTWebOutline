@@ -1,8 +1,8 @@
 (() => {
   "use strict";
   if (document.getElementById("chatgpt-reading-outline")) return;
-  const { buildTree, normalizeText } = globalThis.ChatGPTOutline;
-  const { findAnswers, extract, bounds, diagnostics } = globalThis.ChatGPTOutlineExtractor;
+  const { buildTree } = globalThis.ChatGPTOutline;
+  const { findAnswers, findPromptPreviews, extract, bounds, diagnostics } = globalThis.ChatGPTOutlineExtractor;
   const host = document.createElement("div");
   host.id = "chatgpt-reading-outline";
   const shadow = host.attachShadow({ mode: "open" });
@@ -59,7 +59,7 @@
     <button class="launcher" title="展开阅读面板" aria-label="展开阅读面板" aria-expanded="false" aria-controls="outline-panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16M8 12h12M8 19h12M4 12h1M4 19h1"/></svg></button>
     <section class="panel" id="outline-panel" aria-label="阅读面板" hidden>
       <header><span class="brand" aria-hidden="true">☷</span><h2>阅读</h2><button class="icon close" title="收起阅读面板" aria-label="收起阅读面板">×</button></header>
-      <div class="selector"><select aria-label="选择回答"><option value="auto">跟随阅读位置</option></select></div>
+      <div class="selector"><select aria-label="按提问选择回答"><option value="auto">跟随阅读位置</option></select></div>
       <div class="toolbar"><span class="count"></span><span><button class="tool expand">全部展开</button><button class="tool collapse">全部折叠</button></span></div>
       <nav aria-label="回答章节"></nav>
       <footer><span class="dot"></span><span class="status">随对话实时更新</span><button class="tool diagnostic" title="查看识别诊断，不含对话正文" aria-expanded="false">诊断</button></footer>
@@ -159,12 +159,14 @@
       const selected = select.value;
       answers = found;
       select.replaceChildren(new Option("跟随阅读位置", "auto"));
-      answers.forEach((answer, index) => {
-        const preview = normalizeText(answer.textContent).slice(0, 24);
-        select.add(new Option(`回答 ${index + 1} · ${preview || "正在生成…"}`, idFor(answer)));
-      });
+      for (const answer of answers) select.add(new Option("", idFor(answer)));
       select.value = [...select.options].some((option) => option.value === selected) ? selected : "auto";
     }
+    findPromptPreviews(answers).forEach((preview, index) => {
+      const option = select.options[index + 1];
+      const label = `${index + 1}. ${preview || "提问文本不可用"}`;
+      if (option.textContent !== label) option.textContent = label;
+    });
     current = chooseAnswer();
     const extracted = extract(current, idFor);
     const next = extracted.headings;
@@ -261,7 +263,7 @@
   }
   new MutationObserver((mutations) => {
     if (mutations.some((mutation) => mutation.target !== host && !host.contains(mutation.target))) scheduleRefresh();
-  }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "aria-hidden", "data-message-author-role", "data-turn", "data-message-role", "data-conversation-role", "data-chatgpt-search-unit-key", "data-markdown-text-style", "class", "style"] });
+  }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "aria-hidden", "data-message-author-role", "data-turn", "data-message-role", "data-conversation-role", "data-chatgpt-search-unit-key", "data-markdown-text-style", "data-user-message-bubble", "class", "style"] });
   document.addEventListener("scroll", () => {
     if (scrollFrame !== null || !preferences.open) return;
     scrollFrame = requestAnimationFrame(() => {

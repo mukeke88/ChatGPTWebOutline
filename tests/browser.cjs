@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.setContent(`<style>body{font:16px sans-serif;margin:60px 380px 60px 200px;background:#fafbf9}h2{margin-top:40px}p{line-height:2}</style>
-      <main><button id="outside">网页按钮</button><div data-message-author-role="user"><h1>用户问题，不应进入大纲</h1></div>
+      <main><button id="outside">网页按钮</button><div data-message-author-role="user"><h1>如何让长回答更容易阅读？</h1></div>
       <article data-message-author-role="assistant"><h1>构建更清晰的阅读体验</h1><p>通过章节建立整体感，再深入每个细节。</p><h2>1. 整体结构</h2><p>阅读大纲让长篇内容更容易理解。</p><h3>从标题开始</h3><p>用层级组织信息。</p><h2>2. 阅读与定位</h2><p>点击章节可以直接跳转。</p><pre><code>## 代码里的标题</code></pre></article></main>`);
     await page.evaluate(() => {
       window.chrome = { storage: { local: {
@@ -28,6 +28,7 @@ const assert = require('node:assert/strict');
     const links = host.locator('.link');
     await links.first().waitFor();
     assert.equal(await links.count(), 4);
+    assert.equal(await host.locator('select option').nth(1).textContent(), '1. 如何让长回答更容易阅读？');
     await host.locator('.toggle').nth(1).click();
     assert.equal(await links.count(), 3);
     await page.evaluate(() => {
@@ -57,15 +58,24 @@ const assert = require('node:assert/strict');
     assert.equal(await page.evaluate(() => savedOutline.readingOutline.open), false);
     await host.locator('.launcher').click();
     await page.evaluate(() => {
+      const prompt = document.createElement('div');
+      prompt.dataset.turn = 'user';
+      prompt.innerHTML = '<h5>你说：</h5><div data-user-message-bubble>可以举一个例子吗？</div>';
       const answer = document.createElement('article');
       answer.dataset.messageAuthorRole = 'assistant';
       answer.innerHTML = '<h2>另一条回答</h2><h4>跳级的子标题</h4>';
-      document.querySelector('main').append(answer);
+      document.querySelector('main').append(prompt, answer);
     });
     await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('select').options.length === 3);
     const options = await host.locator('select option').evaluateAll(nodes => nodes.map(node => node.value));
+    assert.equal(await host.locator('select option').nth(2).textContent(), '2. 可以举一个例子吗？');
     await host.locator('select').selectOption(options[2]);
     assert.equal(await links.count(), 2);
+    await page.evaluate(() => {
+      document.querySelector('[data-user-message-bubble]').firstChild.data = '可以举一个更短的例子吗？';
+    });
+    await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('select').selectedOptions[0].text === '2. 可以举一个更短的例子吗？');
+    assert.equal(await host.locator('select').inputValue(), options[2]);
     await page.evaluate(() => { document.querySelectorAll('article')[1].innerHTML = '<p>没有标题的回答</p>'; });
     await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('.count').textContent === '1 个段落');
     assert.match(await links.first().textContent(), /没有标题的回答/);
@@ -85,7 +95,7 @@ const assert = require('node:assert/strict');
       { html: '<article data-message-author-role="user"><div class="markdown"><h2>用户标题</h2></div></article><article data-message-author-role="assistant"><div role="heading" aria-level="2">无障碍标题</div><h2 hidden>隐藏标题</h2><pre><h2>代码标题</h2></pre></article>', texts: ['无障碍标题'], mode: '实时更新' },
       { html: '<article data-message-author-role="assistant" style="display:none"><h2>旧分支</h2></article><article data-message-author-role="assistant"><h2>可见分支</h2></article>', texts: ['可见分支'], mode: '实时更新' }
     ];
-    for (const fixture of cases) {
+    for (const [index, fixture] of cases.entries()) {
       await page.evaluate(html => { document.querySelector('main').innerHTML = html; }, fixture.html);
       await page.waitForFunction(expected => {
         const root = document.querySelector('#chatgpt-reading-outline').shadowRoot;
@@ -93,6 +103,8 @@ const assert = require('node:assert/strict');
       }, fixture.texts);
       assert.match(await host.locator('.status').textContent(), new RegExp(fixture.mode));
       assert.equal(await host.locator('select option').count(), 2, 'one answer without nested duplicates');
+      if (index === 0) assert.equal(await host.locator('select option').nth(1).textContent(), '1. 不要提取的问题');
+      if (index === 3) assert.equal(await host.locator('select option').nth(1).textContent(), '1. 提问文本不可用');
     }
     await page.evaluate(() => { document.querySelector('main').innerHTML = '<article data-message-author-role="assistant"><pre><code>代码不应变成段落导航</code></pre><button>复制</button></article>'; });
     await host.locator('.empty').waitFor();
@@ -114,6 +126,16 @@ const assert = require('node:assert/strict');
     });
     await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('.link')?.textContent === '没有 main 也能识别');
     assert.equal(await host.locator('select option').count(), 2);
+    await page.evaluate(() => {
+      const firstPrompt = document.querySelector('[data-user-message-bubble]');
+      firstPrompt.textContent = '问'.repeat(49);
+      firstPrompt.closest('[data-turn-key]').insertAdjacentHTML('afterend',
+        '<div data-message-author-role="user" hidden>隐藏的提问</div><article data-turn="assistant"><h2>同一问题的另一条回答</h2></article>');
+    });
+    await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('select').options.length === 3);
+    assert.deepEqual(await host.locator('select option').allTextContents(), [
+      '跟随阅读位置', `1. ${'问'.repeat(48)}…`, `2. ${'问'.repeat(48)}…`
+    ]);
     assert.deepEqual(errors, []);
     console.log('Browser checks passed: interactions, legacy and new-shell containers, shared user/assistant turns, no-main layout, semantic markers, diagnostics, streaming and user/code exclusion.');
   } finally { await browser.close(); }
