@@ -26,9 +26,14 @@ const assert = require('node:assert/strict');
     for (const file of ['outline.js', 'extract.js', 'content.js']) await page.addScriptTag({ content: fs.readFileSync(path.join(__dirname, '../extension', file), 'utf8') });
     const host = page.locator('#chatgpt-reading-outline');
     const links = host.locator('.link');
+    const selector = host.locator('select');
+    const autoCurrent = selector.locator('.auto-current');
+    const tooltip = host.locator('.prompt-tooltip');
     await links.first().waitFor();
     assert.equal(await links.count(), 4);
     assert.equal(await host.locator('select option').nth(1).textContent(), '1. 如何让长回答更容易阅读？');
+    await autoCurrent.waitFor({ state: 'visible' });
+    assert.equal(await autoCurrent.innerText(), '1. 如何让长回答更容易阅读？');
     await host.locator('.toggle').nth(1).click();
     assert.equal(await links.count(), 3);
     await page.evaluate(() => {
@@ -69,6 +74,20 @@ const assert = require('node:assert/strict');
     await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('select').options.length === 3);
     const options = await host.locator('select option').evaluateAll(nodes => nodes.map(node => node.value));
     assert.equal(await host.locator('select option').nth(2).textContent(), '2. 可以举一个例子吗？');
+    await page.evaluate(() => {
+      for (const answer of document.querySelectorAll('article')) answer.style.minHeight = '1000px';
+    });
+    await selector.hover();
+    await tooltip.waitFor({ state: 'visible' });
+    assert.equal(await tooltip.textContent(), '如何让长回答更容易阅读？');
+    await page.evaluate(() => document.querySelectorAll('article')[1].scrollIntoView());
+    await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('.auto-current').innerText === '2. 可以举一个例子吗？');
+    assert.equal(await selector.inputValue(), 'auto');
+    assert.equal(await tooltip.textContent(), '可以举一个例子吗？');
+    await page.evaluate(() => {
+      for (const answer of document.querySelectorAll('article')) answer.style.minHeight = '';
+      window.scrollTo(0, 0);
+    });
     await host.locator('select').selectOption(options[2]);
     assert.equal(await links.count(), 2);
     await page.evaluate(() => {
@@ -126,23 +145,31 @@ const assert = require('node:assert/strict');
     });
     await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('.link')?.textContent === '没有 main 也能识别');
     assert.equal(await host.locator('select option').count(), 2);
-    await page.evaluate(() => {
+    const longPrompt = `${'问'.repeat(49)}\n${'这里是提问的后续内容。\n'.repeat(45)}最后一行的条件。`;
+    await page.evaluate(text => {
       const firstPrompt = document.querySelector('[data-user-message-bubble]');
       firstPrompt.style.whiteSpace = 'pre-wrap';
-      firstPrompt.textContent = `${'问'.repeat(49)}\n请补充第二行的条件。`;
+      firstPrompt.textContent = text;
       firstPrompt.closest('[data-turn-key]').insertAdjacentHTML('afterend',
         '<div data-message-author-role="user" hidden>隐藏的提问</div><article data-turn="assistant"><h2>同一问题的另一条回答</h2></article>');
-    });
+    }, longPrompt);
     await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('select').options.length === 3);
-    assert.deepEqual(await host.locator('select option').allTextContents(), [
+    assert.deepEqual(await selector.locator('option').allTextContents(), [
       '跟随阅读位置', `1. ${'问'.repeat(48)}…`, `2. ${'问'.repeat(48)}…`
     ]);
-    const selector = host.locator('select');
-    const tooltip = host.locator('.prompt-tooltip');
+    await selector.hover();
+    await tooltip.waitFor({ state: 'visible' });
+    assert.equal(await tooltip.textContent(), longPrompt);
+    await tooltip.hover();
+    await page.mouse.wheel(0, 2000);
+    await page.waitForFunction(() => {
+      const tip = document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('.prompt-tooltip');
+      return tip.scrollTop > 0;
+    });
     await selector.click();
     await selector.locator('option').nth(1).hover();
     await tooltip.waitFor({ state: 'visible' });
-    assert.equal(await tooltip.textContent(), `${'问'.repeat(49)}\n请补充第二行的条件。`);
+    assert.equal(await tooltip.textContent(), longPrompt);
     await selector.locator('option').first().hover();
     await tooltip.waitFor({ state: 'hidden' });
     await selector.locator('option').nth(2).hover();
@@ -153,6 +180,7 @@ const assert = require('node:assert/strict');
     await selector.click();
     await selector.locator('option').nth(2).click();
     assert.equal(await selector.evaluate(select => select.selectedIndex), 2);
+    assert.equal(await autoCurrent.isVisible(), false);
     assert.equal(await links.first().textContent(), '同一问题的另一条回答');
     await selector.click();
     await selector.locator('option').nth(2).hover();
