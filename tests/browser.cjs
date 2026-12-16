@@ -30,6 +30,7 @@ const assert = require('node:assert/strict');
     const autoCurrent = selector.locator('.auto-current');
     const tooltip = host.locator('.prompt-tooltip');
     await links.first().waitFor();
+    await host.locator('.expand').click();
     assert.equal(await links.count(), 4);
     assert.equal(await host.locator('select option').nth(1).textContent(), '1. 如何让长回答更容易阅读？');
     await autoCurrent.waitFor({ state: 'visible' });
@@ -110,6 +111,7 @@ const assert = require('node:assert/strict');
     await page.waitForFunction(() => document.querySelector('#chatgpt-reading-outline').shadowRoot.querySelector('.count').textContent === '1 个段落');
     assert.match(await links.first().textContent(), /没有标题的回答/);
     await host.locator('select').selectOption(options[1]);
+    await host.locator('.expand').click();
     assert.equal(await links.count(), 5);
     await page.screenshot({ path: path.join(__dirname, '../preview.png') });
     // Regression cases for real-world wrappers and answers without semantic headings.

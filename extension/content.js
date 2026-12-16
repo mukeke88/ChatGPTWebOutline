@@ -165,6 +165,7 @@
   let current = null;
   let headings = [];
   let tree = [];
+  let activeId;
   let outlineMode = "empty";
   let signature = "";
   let route = location.href;
@@ -174,7 +175,8 @@
   let tooltipTimeout = null;
   let nextId = 0;
   const ids = new WeakMap();
-  const collapsed = new Set();
+  const manualExpansion = new Map();
+  const parents = new Map();
   const sectionHues = [160, 215, 20, 275, 42, 330];
   const idFor = (element) => {
     if (!ids.has(element)) ids.set(element, String(++nextId));
@@ -269,24 +271,21 @@
     hidePromptTooltip();
     refresh();
   });
-  $(".expand").addEventListener("click", () => { collapsed.clear(); render(); });
-  $(".collapse").addEventListener("click", () => {
-    for (const heading of headings) collapsed.add(heading.id);
+  $(".expand").addEventListener("click", () => setAllExpanded(true));
+  $(".collapse").addEventListener("click", () => setAllExpanded(false));
+  function setAllExpanded(expanded) {
+    for (const parentId of parents.values()) manualExpansion.set(parentId, expanded);
     render();
-  });
+  }
   locate.addEventListener("click", () => {
-    const active = updateActive();
-    if (!active) return;
-    const rowSelector = `.row[data-heading="${active.id}"]`;
+    updateActive();
+    if (!activeId) return;
+    const rowSelector = `.row[data-heading="${activeId}"]`;
     let row = nav.querySelector(rowSelector);
     if (!row) {
-      const reveal = (node) => {
-        if (node.id === active.id) return true;
-        if (!node.children.some(reveal)) return false;
-        collapsed.delete(node.id);
-        return true;
-      };
-      if (!tree.some(reveal)) return;
+      for (let id = parents.get(activeId); id; id = parents.get(id)) {
+        if (manualExpansion.get(id) === false) manualExpansion.delete(id);
+      }
       render();
       row = nav.querySelector(rowSelector);
     }
@@ -315,7 +314,7 @@
     if (location.href !== route) {
       route = location.href;
       select.value = "auto";
-      collapsed.clear();
+      manualExpansion.clear();
       signature = "";
     }
     const found = findAnswers();
@@ -357,13 +356,28 @@
     if (signature !== nextSignature) {
       signature = nextSignature;
       tree = buildTree(headings);
+      parents.clear();
+      const indexParents = (nodes, parentId) => {
+        for (const node of nodes) {
+          if (parentId) parents.set(node.id, parentId);
+          indexParents(node.children, node.id);
+        }
+      };
+      indexParents(tree);
       const activeIds = new Set(headings.map((heading) => heading.id));
-      for (const id of collapsed) if (!activeIds.has(id)) collapsed.delete(id);
-      render();
+      for (const id of manualExpansion.keys()) if (!activeIds.has(id)) manualExpansion.delete(id);
+      updateActive(true);
+    } else {
+      updateActive();
     }
-    updateActive();
   }
   function render() {
+    const openBranchIds = new Set();
+    const includeBranch = (id) => {
+      for (; id && !openBranchIds.has(id); id = parents.get(id)) openBranchIds.add(id);
+    };
+    includeBranch(activeId);
+    for (const [id, expanded] of manualExpansion) if (expanded) includeBranch(id);
     const oldScroll = nav.scrollTop;
     const focused = shadow.activeElement;
     const focusId = focused?.dataset.id;
@@ -386,15 +400,18 @@
           const row = document.createElement("div");
           row.className = "row";
           row.dataset.heading = node.id;
+          const selected = node.id === activeId;
+          row.classList.toggle("active", selected);
+          const expanded = manualExpansion.get(node.id) ?? openBranchIds.has(node.id);
           if (node.children.length) {
             const toggle = document.createElement("button");
             toggle.className = "toggle";
             toggle.dataset.id = node.id;
-            toggle.textContent = collapsed.has(node.id) ? "▸" : "▾";
-            toggle.setAttribute("aria-label", `${collapsed.has(node.id) ? "展开" : "折叠"}：${node.text}`);
-            toggle.setAttribute("aria-expanded", String(!collapsed.has(node.id)));
+            toggle.textContent = expanded ? "▾" : "▸";
+            toggle.setAttribute("aria-label", `${expanded ? "折叠" : "展开"}：${node.text}`);
+            toggle.setAttribute("aria-expanded", String(expanded));
             toggle.addEventListener("click", () => {
-              if (collapsed.has(node.id)) collapsed.delete(node.id); else collapsed.add(node.id);
+              manualExpansion.set(node.id, !expanded);
               render();
             });
             row.append(toggle);
@@ -408,13 +425,14 @@
           link.dataset.id = node.id;
           link.textContent = node.text;
           link.title = node.text;
+          if (selected) link.setAttribute("aria-current", "location");
           link.addEventListener("click", () => {
             if (!node.element.isConnected) { refresh(); return; }
             node.element.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
           });
           row.append(link);
           item.append(row);
-          if (node.children.length && !collapsed.has(node.id)) item.append(createList(node.children));
+          if (node.children.length && expanded) item.append(createList(node.children));
           list.append(item);
         }
         return list;
@@ -423,23 +441,17 @@
     }
     nav.scrollTop = oldScroll;
     if (focusId) [...nav.querySelectorAll("button")].find((button) => button.dataset.id === focusId && button.className === focusClass)?.focus({ preventScroll: true });
-    updateActive();
+    locate.disabled = !activeId;
   }
-  function updateActive() {
+  function updateActive(outlineChanged = false) {
     let active = headings[0];
     for (const heading of headings) {
       if (bounds(heading.element).top <= 160) active = heading;
       else break;
     }
-    for (const row of nav.querySelectorAll(".row")) {
-      const selected = row.dataset.heading === active?.id;
-      row.classList.toggle("active", selected);
-      const link = row.querySelector(".link");
-      if (selected) link.setAttribute("aria-current", "location");
-      else link.removeAttribute("aria-current");
-    }
-    locate.disabled = !active;
-    return active;
+    if (!outlineChanged && activeId === active?.id) return;
+    activeId = active?.id;
+    render();
   }
   function scheduleRefresh() {
     // Throttle instead of debounce so long streaming answers still update.
