@@ -449,8 +449,16 @@
       if (bounds(heading.element).top <= 160) active = heading;
       else break;
     }
-    if (!outlineChanged && activeId === active?.id) return;
-    activeId = active?.id;
+    const nextActiveId = active?.id;
+    if (activeId !== nextActiveId) {
+      // Manual opens last until the reading position changes.
+      for (const [id, expanded] of manualExpansion) {
+        if (expanded) manualExpansion.delete(id);
+      }
+      activeId = nextActiveId;
+    } else if (!outlineChanged) {
+      return;
+    }
     render();
   }
   function scheduleRefresh() {

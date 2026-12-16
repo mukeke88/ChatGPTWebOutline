@@ -201,6 +201,21 @@ const assert = require('node:assert/strict');
     await page.mouse.click(20, 20);
     await tooltip.waitFor({ state: 'hidden' });
     assert.equal(await host.locator('.panel').isVisible(), false);
+    await page.evaluate(() => {
+      const answer = document.createElement('article');
+      answer.dataset.messageAuthorRole = 'assistant';
+      answer.innerHTML = ['甲', '乙', '丙'].map(chapter =>
+        `<h2>${chapter}</h2><h3>${chapter}的子节</h3><p style="min-height: 950px">正文</p>`
+      ).join('');
+      document.querySelector('body').replaceChildren(answer);
+      window.scrollTo(0, 0);
+    });
+    await launcher.click();
+    await host.getByRole('button', { name: '展开：丙' }).click();
+    assert.equal(await host.getByRole('button', { name: '丙的子节' }).isVisible(), true);
+    await page.getByRole('heading', { name: '乙的子节' }).evaluate(heading => heading.scrollIntoView());
+    await host.locator('[aria-current="location"]').filter({ hasText: '乙的子节' }).waitFor();
+    assert.equal(await host.getByRole('button', { name: '丙的子节' }).count(), 0);
     assert.deepEqual(errors, []);
     console.log('Browser checks passed: interactions, legacy and new-shell containers, shared user/assistant turns, no-main layout, semantic markers, diagnostics, streaming and user/code exclusion.');
   } finally { await browser.close(); }
