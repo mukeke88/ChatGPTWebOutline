@@ -16,14 +16,16 @@
     [hidden] { display: none !important; }
     .launcher { position: fixed; right: 18px; top: 38%; display: flex; align-items: center; border: 1px solid #dce1e0; border-radius: 13px; background: #fff; padding: 11px 13px; box-shadow: 0 4px 18px #00000012; }
     .launcher svg { width: 19px; height: 19px; }
-    .panel { position: fixed; right: 18px; top: 88px; width: 310px; max-width: calc(100vw - 28px); max-height: calc(100dvh - 112px); display: flex; flex-direction: column; background: #fff; border: 1px solid #dce1e0; border-radius: 16px; box-shadow: 0 12px 50px #00000018; overflow: hidden; }
+    .panel { --panel-bg: #fff; position: fixed; right: 18px; top: 88px; width: 310px; max-width: calc(100vw - 28px); max-height: calc(100dvh - 112px); display: flex; flex-direction: column; background: var(--panel-bg); border: 1px solid #dce1e0; border-radius: 16px; box-shadow: 0 12px 50px #00000018; overflow: hidden; }
     header { display: flex; align-items: center; padding: 17px 16px 10px; gap: 8px; }
     .brand { width: 28px; height: 28px; background: #e9f5f0; color: #18745f; border-radius: 8px; display: grid; place-items: center; }
     h2 { font-size: 14px; margin: 0; flex: 1; font-weight: 650; }
     .icon { border: 0; background: transparent; border-radius: 6px; padding: 5px 7px; min-width: 30px; }
-    .icon:hover,.tool:hover { background: #f0f3f2; }
+    .icon:where(:enabled):hover,.tool:hover { background: #f0f3f2; }
+    .icon:disabled { cursor: default; opacity: .4; }
+    .icon svg { width: 15px; height: 15px; vertical-align: middle; }
     .pin[aria-pressed="true"] { color: #14755f; background: #e9f5f0; }
-    .pin svg { width: 15px; height: 15px; vertical-align: middle; transform: rotate(35deg); }
+    .pin svg { transform: rotate(35deg); }
     .pin[aria-pressed="true"] svg { transform: rotate(0deg); }
     .selector { padding: 0 16px 12px; }
     select { width: 100%; background: #f6f8f7; color: inherit; border: 1px solid #e7ebe9; border-radius: 8px; padding: 8px; }
@@ -42,12 +44,39 @@
     .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 8px 13px; border-top: 1px solid #edf0ef; border-bottom: 1px solid #edf0ef; }
     .count { color: #7b8381; font-size: 11px; padding-left: 3px; }
     .tool { border: 0; background: transparent; border-radius: 5px; padding: 3px 5px; font-size: 11px; }
-    nav { overflow-y: auto; padding: 12px 10px 18px; overscroll-behavior: contain; scrollbar-width: thin; }
+    nav {
+      --section-hue: 160;
+      --title-ink: 43% 24%;
+      --title-bg: 63% 94%;
+      --subtitle-ink: 22% 32%;
+      --subtitle-bg: 29% 96%;
+      --selected-ink: 56% 25%;
+      --selected-bg: 59% 89%;
+      --section-accent: 57% 39%;
+      --branch-line: #e1e7e5;
+      --nested-ink: #51565e;
+      overflow-y: auto; padding: 12px 10px 18px; overscroll-behavior: contain; scrollbar-width: thin;
+    }
     ul { list-style: none; padding: 0; margin: 0; }
-    ul ul { margin-left: 13px; padding-left: 8px; border-left: 1px solid #e6ebe8; }
-    .row { display: flex; align-items: start; margin: 2px 0; border-radius: 7px; }
-    .row:has(.link:hover) { background: #f5f7f6; }
-    .row.active { background: #eaf5f0; color: #13715b; }
+    ul ul { margin-left: 13px; padding-left: 8px; border-left: 1px solid var(--branch-line); }
+    .row { display: flex; align-items: start; margin: 2px 0; border-radius: 7px; background: var(--row-bg, transparent); }
+    :where(.chapters) .row { color: var(--nested-ink); }
+    .chapters > li { margin-bottom: 7px; }
+    :where(.chapters > li) > .row {
+      --row-bg: hsl(var(--section-hue) var(--title-bg));
+      color: hsl(var(--section-hue) var(--title-ink));
+      font-weight: 700;
+    }
+    :where(.chapters > li > ul > li) > .row {
+      --row-bg: hsl(var(--section-hue) var(--subtitle-bg));
+      color: hsl(var(--section-hue) var(--subtitle-ink));
+    }
+    .row:where(:has(.link:hover)) { background: color-mix(in srgb, var(--row-bg, var(--panel-bg)) 92%, currentColor); }
+    .row.active {
+      background: hsl(var(--section-hue) var(--selected-bg));
+      color: hsl(var(--section-hue) var(--selected-ink));
+      box-shadow: inset 3px 0 hsl(var(--section-hue) var(--section-accent));
+    }
     .toggle { flex: 0 0 22px; border: 0; background: transparent; padding: 7px 0; font-size: 11px; }
     .spacer { flex: 0 0 22px; }
     .link { flex: 1; text-align: left; border: 0; background: transparent; padding: 7px 8px 7px 0; overflow-wrap: anywhere; line-height: 1.5; }
@@ -59,12 +88,23 @@
     .diagnostic-output p { margin: 0 0 6px; font-size: 11px; }
     .diagnostic-output textarea { width: 100%; height: 140px; resize: vertical; font: 11px/1.5 monospace; background: transparent; color: inherit; border: 1px solid #8b9690; border-radius: 6px; }
     @media (prefers-color-scheme: dark) {
-      :host { color: #e0e5e2; } .panel,.launcher { background: #212624; border-color: #3b433f; }
+      :host { color: #e0e5e2; } .panel { --panel-bg: #212624; border-color: #3b433f; } .launcher { background: #212624; border-color: #3b433f; }
       select { background: #292f2c; border-color: #3b433f; } .toolbar,footer { border-color: #343c37; }
       select::picker(select),.prompt-tooltip { background: #212624; color: #e0e5e2; border-color: #3b433f; }
       option:hover,option:focus-visible { background: #233e33; }
-      .brand,.row.active,.pin[aria-pressed="true"] { background: #233e33; color: #82d4b1; }
-      .icon:hover,.tool:hover,.row:has(.link:hover) { background: #303933; } ul ul { border-color: #3b433f; }
+      .brand,.pin[aria-pressed="true"] { background: #233e33; color: #82d4b1; }
+      .icon:where(:enabled):hover,.tool:hover { background: #303933; }
+      nav {
+        --title-ink: 62% 85%;
+        --title-bg: 26% 23%;
+        --subtitle-ink: 25% 78%;
+        --subtitle-bg: 15% 20%;
+        --selected-ink: 67% 91%;
+        --selected-bg: 32% 30%;
+        --section-accent: 66% 70%;
+        --branch-line: #4d5752;
+        --nested-ink: #c7ceca;
+      }
     }
     @media (max-width: 600px) { .panel { top: 68px; right: 10px; max-height: calc(100dvh - 90px); } .launcher { right: 10px; } }
     @media (prefers-reduced-motion: no-preference) { .panel { animation: appear .16s ease-out; } @keyframes appear { from { opacity: 0; transform: translateX(8px); } } }
@@ -78,6 +118,7 @@
       <header>
         <span class="brand" aria-hidden="true">☷</span><h2>阅读</h2>
         <button class="icon pin" title="固定显示" aria-label="固定显示" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8l-1 7 4 4v2H5v-2l4-4-1-7ZM12 16v6"/></svg></button>
+        <button type="button" class="icon locate" title="定位到当前项" aria-label="定位到当前项" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
         <button class="icon close" title="收起阅读面板" aria-label="收起阅读面板">×</button>
       </header>
       <div class="selector">
@@ -99,6 +140,7 @@
   const panel = $(".panel");
   const launcher = $(".launcher");
   const pin = $(".pin");
+  const locate = $(".locate");
   const select = $("select");
   const nativePromptTips = !CSS.supports("appearance", "base-select");
   const autoOption = select.options[0];
@@ -122,6 +164,7 @@
   let answers = [];
   let current = null;
   let headings = [];
+  let tree = [];
   let outlineMode = "empty";
   let signature = "";
   let route = location.href;
@@ -132,6 +175,7 @@
   let nextId = 0;
   const ids = new WeakMap();
   const collapsed = new Set();
+  const sectionHues = [160, 215, 20, 275, 42, 330];
   const idFor = (element) => {
     if (!ids.has(element)) ids.set(element, String(++nextId));
     return ids.get(element);
@@ -230,6 +274,28 @@
     for (const heading of headings) collapsed.add(heading.id);
     render();
   });
+  locate.addEventListener("click", () => {
+    const active = updateActive();
+    if (!active) return;
+    const rowSelector = `.row[data-heading="${active.id}"]`;
+    let row = nav.querySelector(rowSelector);
+    if (!row) {
+      const reveal = (node) => {
+        if (node.id === active.id) return true;
+        if (!node.children.some(reveal)) return false;
+        collapsed.delete(node.id);
+        return true;
+      };
+      if (!tree.some(reveal)) return;
+      render();
+      row = nav.querySelector(rowSelector);
+    }
+    const { top, height } = row.getBoundingClientRect();
+    nav.scrollTo({
+      top: nav.scrollTop + top - nav.getBoundingClientRect().top - (nav.clientHeight - height) / 2,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+    });
+  });
 
   function chooseAnswer() {
     if (select.value !== "auto") {
@@ -290,6 +356,7 @@
     headings = next;
     if (signature !== nextSignature) {
       signature = nextSignature;
+      tree = buildTree(headings);
       const activeIds = new Set(headings.map((heading) => heading.id));
       for (const id of collapsed) if (!activeIds.has(id)) collapsed.delete(id);
       render();
@@ -309,10 +376,13 @@
       empty.textContent = current ? "回答内容正在加载，生成后会自动显示导航。" : "尚未识别到回答。若页面已有内容，请重新加载扩展并刷新本页。";
       nav.append(empty);
     } else {
-      const createList = (nodes) => {
+      const createList = (nodes, isRoot = false) => {
         const list = document.createElement("ul");
-        for (const node of nodes) {
+        const isChapterList = isRoot && outlineMode !== "paragraphs";
+        if (isChapterList) list.className = "chapters";
+        for (const [index, node] of nodes.entries()) {
           const item = document.createElement("li");
+          if (isChapterList) item.style.setProperty("--section-hue", sectionHues[index % sectionHues.length]);
           const row = document.createElement("div");
           row.className = "row";
           row.dataset.heading = node.id;
@@ -349,7 +419,7 @@
         }
         return list;
       };
-      nav.append(createList(buildTree(headings)));
+      nav.append(createList(tree, true));
     }
     nav.scrollTop = oldScroll;
     if (focusId) [...nav.querySelectorAll("button")].find((button) => button.dataset.id === focusId && button.className === focusClass)?.focus({ preventScroll: true });
@@ -368,6 +438,8 @@
       if (selected) link.setAttribute("aria-current", "location");
       else link.removeAttribute("aria-current");
     }
+    locate.disabled = !active;
+    return active;
   }
   function scheduleRefresh() {
     // Throttle instead of debounce so long streaming answers still update.
