@@ -193,6 +193,31 @@ const assert = require('node:assert/strict');
       .filter({ hasText: chapter }).locator(':scope > ul > li > .row > .link').allTextContents();
     assert.deepEqual(await sectionTitles('00. 项目概览'), ['0.1 系统架构', '0.2 核心参数速查']);
     assert.deepEqual(await sectionTitles('05. 验收两类企业的加密取数'), ['5.3 两类企业请求示例', '5.4 完整加密取数验收脚本']);
+    await page.evaluate(() => {
+      document.querySelector('main').innerHTML = `<article data-message-author-role="assistant">
+        <h1>外部权威数据服务 · 部署学习笔记</h1>
+        <h2>03 | 从模板生成部署配置</h2>
+        <h3>3.4 AES 与 SM4 的区别</h3>
+        <h2>AES-256-GCM</h2><h1>256 bit</h1>
+        <h2>SM4</h2><div role="heading" aria-level="1">128 bit</div>
+        <h3>3.5 生成配置主密钥</h3><h3>3.6 执行配置加密</h3><h3>3.7 前台启动测试</h3>
+        <h2>04｜安装为 Ubuntu systemd 服务</h2>
+        <h3>4.6 理解 Linux 文件权限</h3><h1>0640</h1>
+        <h3>4.7 创建主密钥环境文件</h3><h3>4.8 理解 systemd unit 文件</h3>
+      </article>`;
+    });
+    await host.locator('.chapters > li').filter({ hasText: '外部权威数据服务 · 部署学习笔记' }).waitFor();
+    await host.locator('.expand').click();
+    assert.deepEqual(await readChapterTree(), [{
+      text: '外部权威数据服务 · 部署学习笔记',
+      children: ['03 | 从模板生成部署配置', '04｜安装为 Ubuntu systemd 服务']
+    }]);
+    assert.deepEqual(await sectionTitles('03 | 从模板生成部署配置'), [
+      '3.4 AES 与 SM4 的区别', '3.5 生成配置主密钥', '3.6 执行配置加密', '3.7 前台启动测试'
+    ]);
+    assert.deepEqual(await sectionTitles('04｜安装为 Ubuntu systemd 服务'), [
+      '4.6 理解 Linux 文件权限', '4.7 创建主密钥环境文件', '4.8 理解 systemd unit 文件'
+    ]);
     await page.evaluate(() => { document.querySelector('main').innerHTML = '<article data-message-author-role="assistant"><pre><code>代码不应变成段落导航</code></pre><button>复制</button></article>'; });
     await host.locator('.empty').waitFor();
     assert.equal(await links.count(), 0);

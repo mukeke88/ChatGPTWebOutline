@@ -3,9 +3,9 @@
   const userMessageSelector = '[data-message-author-role="user"],[data-turn="user"],[data-message-role="user"],[data-conversation-role="user"],[data-user-message-bubble],[data-chatgpt-search-unit-key$=":user"]';
   const hiddenSelector = '[hidden],[aria-hidden="true"]';
   const excluded = `pre,code,button,nav,[contenteditable="true"],${hiddenSelector},${userMessageSelector}`;
-  const numberedChapter = /^(\d+)(?:[.．](?!\d)|、)\s*\S/;
+  const numberedChapter = /^(\d+)\s*(?:[.．](?!\d)|[、|｜])\s*\S/;
   const numberedSection = /^(\d+)[.．]\d+/;
-  const cardValue = /^(?:\d+|\d+(?:\.\d+)?\s*(?:[%％]|类|组)|JDK\s+\d+(?:\.\d+)*|200 OK)$/i;
+  const cardValue = /^(?:\d+(?:\.\d+)?\s*(?:[%％]|类|组|bits?|位)|\d+|JDK\s+\d+(?:\.\d+)*|200 OK)$/i;
   const technicalValue = /^[a-z][a-z0-9_.-]{0,23}(?: \d+(?:\.\d+)*)?$/i;
   const answerSelectors = [
     '[data-message-author-role="assistant"]',
