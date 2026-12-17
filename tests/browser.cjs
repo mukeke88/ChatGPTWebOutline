@@ -140,6 +140,36 @@ const assert = require('node:assert/strict');
       if (index === 0) assert.equal(await host.locator('select option').nth(1).textContent(), '1. 不要提取的问题');
       if (index === 3) assert.equal(await host.locator('select option').nth(1).textContent(), '1. 提问文本不可用');
     }
+    await page.evaluate(() => {
+      document.querySelector('main').innerHTML = `<article data-message-author-role="assistant">
+        <h1>部署学习笔记</h1>
+        <h1>00. 全局认识</h1>
+        <h2>0.1 系统架构</h2>
+        <h1><strong>8093</strong></h1><h1>JDK 17</h1><h1>6 类</h1>
+        <div role="heading" aria-level="1">8 组</div>
+        <h2>0.2 数据来源分类</h2><h2>0.3 部署学习路线</h2>
+        <h1>05. 验证启动与业务链路</h1>
+        <h2>5.7 验证响应</h2><h1>200 OK</h1>
+        <h2>5.8 使用 Request ID 关联日志</h2><h2>5.9 常见故障排查手册</h2>
+        <h1>07. 部署实操检查清单</h1><h1>0%</h1>
+        <h1>200 OK 响应规范</h1>
+        <h1>JDK 17</h1>
+      </article>`;
+    });
+    await host.locator('.chapters > li').filter({ hasText: '05. 验证启动与业务链路' }).waitFor();
+    await host.locator('.expand').click();
+    const chapterTree = await host.locator('.chapters > li').evaluateAll(items => items.map(item => ({
+      text: item.querySelector(':scope > .row > .link').textContent,
+      children: [...item.querySelectorAll(':scope > ul > li > .row > .link')].map(link => link.textContent)
+    })));
+    assert.deepEqual(chapterTree, [
+      { text: '部署学习笔记', children: [] },
+      { text: '00. 全局认识', children: ['0.1 系统架构', '0.2 数据来源分类', '0.3 部署学习路线'] },
+      { text: '05. 验证启动与业务链路', children: ['5.7 验证响应', '5.8 使用 Request ID 关联日志', '5.9 常见故障排查手册'] },
+      { text: '07. 部署实操检查清单', children: [] },
+      { text: '200 OK 响应规范', children: [] },
+      { text: 'JDK 17', children: [] }
+    ]);
     await page.evaluate(() => { document.querySelector('main').innerHTML = '<article data-message-author-role="assistant"><pre><code>代码不应变成段落导航</code></pre><button>复制</button></article>'; });
     await host.locator('.empty').waitFor();
     assert.equal(await links.count(), 0);

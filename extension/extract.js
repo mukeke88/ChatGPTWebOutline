@@ -3,6 +3,8 @@
   const userMessageSelector = '[data-message-author-role="user"],[data-turn="user"],[data-message-role="user"],[data-conversation-role="user"],[data-user-message-bubble],[data-chatgpt-search-unit-key$=":user"]';
   const hiddenSelector = '[hidden],[aria-hidden="true"]';
   const excluded = `pre,code,button,nav,[contenteditable="true"],${hiddenSelector},${userMessageSelector}`;
+  const numberedChapter = /^\d+(?:[.．](?!\d)|、)\s*\S/;
+  const cardValue = /^(?:\d{3,5}|\d+(?:\.\d+)?\s*(?:[%％]|类|组)|JDK\s+\d+(?:\.\d+)*|200 OK)$/i;
   const answerSelectors = [
     '[data-message-author-role="assistant"]',
     '[data-turn="assistant"]',
@@ -55,9 +57,20 @@
   function extract(answer, idFor) {
     if (!answer) return { headings: [], mode: "empty" };
     const make = (element, level, text = normalizeText(element.textContent)) => ({ id: idFor(element), element, level, text });
-    const native = [...answer.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"]')]
-      .filter(readable).map(element => make(element, Number(element.getAttribute('aria-level')) || Number(element.tagName[1]) || 2))
-      .filter(node => node.text);
+    const native = [];
+    let chapterLevel;
+    for (const element of answer.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"]')) {
+      if (!readable(element)) continue;
+      const text = normalizeText(element.textContent);
+      if (!text) continue;
+      const level = Number(element.getAttribute('aria-level')) || Number(element.tagName[1]) || 2;
+      // A value styled as a heading at the chapter level would split the current chapter.
+      if (level === chapterLevel && cardValue.test(text)) continue;
+      if (chapterLevel === undefined || level <= chapterLevel) {
+        chapterLevel = numberedChapter.test(text) ? level : undefined;
+      }
+      native.push(make(element, level, text));
+    }
     if (native.length) return { headings: native, mode: "headings" };
 
     // ChatGPT can render section labels as standalone bold paragraphs rather than h-tags.
