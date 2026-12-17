@@ -158,11 +158,11 @@ const assert = require('node:assert/strict');
     });
     await host.locator('.chapters > li').filter({ hasText: '05. 验证启动与业务链路' }).waitFor();
     await host.locator('.expand').click();
-    const chapterTree = await host.locator('.chapters > li').evaluateAll(items => items.map(item => ({
+    const readChapterTree = () => host.locator('.chapters > li').evaluateAll(items => items.map(item => ({
       text: item.querySelector(':scope > .row > .link').textContent,
       children: [...item.querySelectorAll(':scope > ul > li > .row > .link')].map(link => link.textContent)
     })));
-    assert.deepEqual(chapterTree, [
+    assert.deepEqual(await readChapterTree(), [
       { text: '部署学习笔记', children: [] },
       { text: '00. 全局认识', children: ['0.1 系统架构', '0.2 数据来源分类', '0.3 部署学习路线'] },
       { text: '05. 验证启动与业务链路', children: ['5.7 验证响应', '5.8 使用 Request ID 关联日志', '5.9 常见故障排查手册'] },
@@ -170,6 +170,29 @@ const assert = require('node:assert/strict');
       { text: '200 OK 响应规范', children: [] },
       { text: 'JDK 17', children: [] }
     ]);
+    await page.evaluate(() => {
+      document.querySelector('main').innerHTML = `<article data-message-author-role="assistant">
+        <h1>CDSF 供应商与车企统一取数服务</h1>
+        <h2>00. 项目概览</h2>
+        <h2>Ubuntu</h2><h2>Java 17</h2><h2>MySQL 8</h2><h2>systemd</h2>
+        <h3>0.1 系统架构</h3><h3>0.2 核心参数速查</h3>
+        <h2>05. 验收两类企业的加密取数</h2>
+        <h3>5.3 两类企业请求示例</h3><h2>erp</h2><h1>1</h1>
+        <h3>5.4 完整加密取数验收脚本</h3>
+        <h2>08. 最终上线验收清单</h2><h1>0%</h1>
+        <h2>附录：后续问题导航</h2><h2>Ubuntu</h2>
+      </article>`;
+    });
+    await host.locator('.chapters > li').filter({ hasText: 'CDSF 供应商与车企统一取数服务' }).waitFor();
+    await host.locator('.expand').click();
+    assert.deepEqual(await readChapterTree(), [{
+      text: 'CDSF 供应商与车企统一取数服务',
+      children: ['00. 项目概览', '05. 验收两类企业的加密取数', '08. 最终上线验收清单', '附录：后续问题导航', 'Ubuntu']
+    }]);
+    const sectionTitles = chapter => host.locator('.chapters > li > ul > li')
+      .filter({ hasText: chapter }).locator(':scope > ul > li > .row > .link').allTextContents();
+    assert.deepEqual(await sectionTitles('00. 项目概览'), ['0.1 系统架构', '0.2 核心参数速查']);
+    assert.deepEqual(await sectionTitles('05. 验收两类企业的加密取数'), ['5.3 两类企业请求示例', '5.4 完整加密取数验收脚本']);
     await page.evaluate(() => { document.querySelector('main').innerHTML = '<article data-message-author-role="assistant"><pre><code>代码不应变成段落导航</code></pre><button>复制</button></article>'; });
     await host.locator('.empty').waitFor();
     assert.equal(await links.count(), 0);
