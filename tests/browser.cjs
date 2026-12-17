@@ -125,7 +125,9 @@ const assert = require('node:assert/strict');
       { html: '<article><div class="markdown"><p><strong>第一部分</strong></p><p>内容正文</p><p><b>第二部分</b></p></div></article>', texts: ['第一部分', '第二部分'], mode: '实时更新' },
       { html: '<article data-message-author-role="assistant"><p>没有标题，也要能阅读定位。</p><ul><li>列表第一项<p>嵌套段落不能重复</p></li><li>列表第二项</li></ul></article>', texts: ['1. 没有标题，也要能阅读定位。', '2. 列表第一项嵌套段落不能重复', '3. 列表第二项'], mode: '段落导航' },
       { html: '<article data-message-author-role="user"><div class="markdown"><h2>用户标题</h2></div></article><article data-message-author-role="assistant"><div role="heading" aria-level="2">无障碍标题</div><h2 hidden>隐藏标题</h2><pre><h2>代码标题</h2></pre></article>', texts: ['无障碍标题'], mode: '实时更新' },
-      { html: '<article data-message-author-role="assistant" style="display:none"><h2>旧分支</h2></article><article data-message-author-role="assistant"><h2>可见分支</h2></article>', texts: ['可见分支'], mode: '实时更新' }
+      { html: '<article data-message-author-role="assistant" style="display:none"><h2>旧分支</h2></article><article data-message-author-role="assistant"><h2>可见分支</h2></article>', texts: ['可见分支'], mode: '实时更新' },
+      { html: '<article data-turn="assistant"><h2>ChatGPT said:<span>ChatGPT</span></h2><h2>正文标题</h2><h2>ChatGPT said:ChatGPT</h2></article>', texts: ['Intro', '正文标题', 'ChatGPT said:ChatGPT'], mode: '实时更新' },
+      { html: '<article data-turn="assistant"><p>ChatGPT said: ChatGPT</p><p>回答正文</p></article>', texts: ['Intro', '2. 回答正文'], mode: '段落导航' }
     ];
     for (const [index, fixture] of cases.entries()) {
       await page.evaluate(html => { document.querySelector('main').innerHTML = html; }, fixture.html);

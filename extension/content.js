@@ -348,6 +348,11 @@
     const extracted = extract(current, idFor);
     const next = extracted.headings;
     outlineMode = extracted.mode;
+    const firstEntry = next[0];
+    if (firstEntry) {
+      const text = outlineMode === "paragraphs" ? firstEntry.text.slice("1. ".length) : firstEntry.text;
+      if (/^ChatGPT said\s*:\s*ChatGPT$/.test(text)) firstEntry.text = "Intro";
+    }
     $(".status").textContent = answers.length
       ? `已识别 ${answers.length} 条回答 · ${outlineMode === "paragraphs" ? "段落导航" : "实时更新"}`
       : "未找到回答 · 等待页面内容";
